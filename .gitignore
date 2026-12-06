@@ -1,0 +1,58 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.Python
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Environment secrets (NEVER commit) ───────────────────────────────────────
+.env
+# Keep .env.example in version control (it has no real secrets)
+!.env.example
+
+# ── Test & coverage artefacts ─────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+*.xml
+
+# ── IDE / editor ──────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ── Alembic ───────────────────────────────────────────────────────────────────
+# Migration files are intentionally tracked — do not ignore them.
+
+# ── Docker ────────────────────────────────────────────────────────────────────
+# docker-compose.override.yml is local dev only, not required in CI
+docker-compose.override.yml
+
+# ── Temporary / debug scripts ────────────────────────────────────────────────
+probe.py
+check_db.py
+check_routes.py
+check_syntax.py
+verify_all.py
+# Pattern: any underscore-prefixed script in repo root (temp/one-off scripts)
+/_*.py
+seed_*.py
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+logs/

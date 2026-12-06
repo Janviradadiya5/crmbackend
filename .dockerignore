@@ -1,0 +1,72 @@
+# ── Python build artefacts ───────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.Python
+*.pyc
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+venv/
+env/
+ENV/
+.venv/
+
+# ── IDE / editor ──────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Secrets — NEVER copy into Docker image ───────────────────────────────────
+.env
+.env.local
+.env.*.local
+# .env.example is safe to include (no real secrets)
+
+# ── Test artefacts ────────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.hypothesis/
+# NOTE: tests/ directory is intentionally KEPT so we can run
+#       `docker exec crm_backend python -m pytest tests/` inside the container.
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+logs/
+*.log
+
+# ── Temporary / debug scripts ────────────────────────────────────────────────
+probe.py
+check_db.py
+check_routes.py
+check_syntax.py
+verify_all.py
+
+# ── Database files (local SQLite dev, not used in prod) ───────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Git ──────────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+.gitattributes
+
+# ── CI/CD ──────────────────────────────────────────────────────────────────────
+.github/
+
+# ── Misc ──────────────────────────────────────────────────────────────────────
+.mypy_cache/
+tmp/
+temp/
+*.tmp

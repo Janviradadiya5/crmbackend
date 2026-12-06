@@ -1,0 +1,171 @@
+services:
+  # ── Infrastructure ──────────────────────────────────────────────────────────
+  db:
+    image: postgres:17-alpine
+    container_name: crm_postgres
+    restart: always
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: crm_user
+      POSTGRES_PASSWORD: crm_password
+      POSTGRES_DB: crm_db
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm_user -d crm_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: crm_redis
+    restart: always
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio
+    container_name: crm_minio
+    restart: always
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3-compatible API (backend + local dev tools)
+      - "9001:9001"   # MinIO Web Console → http://localhost:9001
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: crm_gotenberg
+    restart: always
+    # Internal only — backend calls http://gotenberg:3000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Optional: OpenTelemetry Collector + Jaeger ───────────────────────────────
+  # Start with: docker compose --profile observability up -d
+  # Jaeger UI: http://localhost:16686
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.100.0
+    container_name: crm_otel_collector
+    restart: always
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    depends_on:
+      - jaeger
+    profiles:
+      - observability
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: crm_jaeger
+    restart: always
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"   # Jaeger UI
+    profiles:
+      - observability
+
+  # ── Application ─────────────────────────────────────────────────────────────
+
+  # TaskIQ worker — consumes the Redis queue and executes background jobs:
+  # email delivery, CSV imports, automation rules, recurring invoices, scheduled reports.
+  # Without this service, all enqueued tasks will silently accumulate in Redis
+  # and never execute.
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crm_worker
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    command: >
+      sh -c "
+        echo 'Waiting for DB to be ready...' &&
+        python -m taskiq worker app.tasks.broker:broker
+          app.tasks.emails
+          app.tasks.automations
+          app.tasks.imports
+          app.tasks.scheduled_reports
+          app.tasks.recurring_invoices
+          app.tasks.scheduler
+          --workers 2
+      "
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crm_backend
+    restart: always
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # Mount source for hot-reload in development.
+      # In production, remove this volume mount so the container uses
+      # the code baked into the image at build time.
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: >
+      sh -c "
+        echo 'Waiting for DB to be ready...' &&
+        echo 'Running Alembic migrations...' &&
+        alembic upgrade head &&
+        echo 'Migrations complete. Starting FastAPI server...' &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+      "
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
